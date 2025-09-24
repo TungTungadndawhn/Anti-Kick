@@ -1,0 +1,135 @@
+-- ⚡ Khởi tạo
+local player = game.Players.LocalPlayer
+local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+local TeleportService = game:GetService("TeleportService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- 🧠 GUI cảnh báo
+local alertGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+local alertLabel = Instance.new("TextLabel", alertGui)
+alertLabel.Size = UDim2.new(0, 300, 0, 50)
+alertLabel.Position = UDim2.new(0.5, -150, 0, 10)
+alertLabel.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+alertLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+alertLabel.TextScaled = true
+alertLabel.Font = Enum.Font.GothamBold
+alertLabel.Text = ""
+alertLabel.Visible = false
+Instance.new("UICorner", alertLabel).CornerRadius = UDim.new(0, 8)
+
+local function showAlert(msg)
+    alertLabel.Text = "🚨 " .. msg
+    alertLabel.Visible = true
+    task.delay(3, function()
+        alertLabel.Visible = false
+    end)
+end
+
+-- 🔘 Nút bật/tắt hệ thống bảo vệ (mobile-friendly)
+local systemEnabled = true
+local mobileToggle = Instance.new("TextButton", alertGui)
+mobileToggle.Size = UDim2.new(0, 120, 0, 40)
+mobileToggle.Position = UDim2.new(0.5, -60, 1, -50)
+mobileToggle.Text = "🟢 Bảo vệ: BẬT"
+mobileToggle.TextScaled = true
+mobileToggle.Font = Enum.Font.GothamBold
+mobileToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+mobileToggle.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Instance.new("UICorner", mobileToggle).CornerRadius = UDim.new(0, 8)
+
+mobileToggle.MouseButton1Click:Connect(function()
+    systemEnabled = not systemEnabled
+    mobileToggle.Text = systemEnabled and "🟢 Bảo vệ: BẬT" or "🔴 Bảo vệ: TẮT"
+    showAlert(systemEnabled and "✅ Đã bật bảo vệ!" or "⚠️ Đã tắt bảo vệ!")
+end)
+
+-- 🛡️ Hook sâu chống Kick / Teleport / Damage
+pcall(function()
+    hookfunction(player.Kick, function()
+        if systemEnabled then showAlert("Chặn Kick trực tiếp!") return nil end
+    end)
+    hookfunction(TeleportService.Teleport, function()
+        if systemEnabled then showAlert("Chặn Teleport!") return nil end
+    end)
+    hookfunction(TeleportService.TeleportToPlaceInstance, function()
+        if systemEnabled then showAlert("Chặn Teleport Instance!") return nil end
+    end)
+    if humanoid then
+        hookfunction(humanoid.TakeDamage, function(...)
+            if systemEnabled then showAlert("Chặn sát thương!") return nil end
+        end)
+    end
+end)
+
+-- 🔁 Hook metatable
+local mt = getrawmetatable(game)
+if mt and not isreadonly(mt) then
+    setreadonly(mt, false)
+    local oldNamecall = mt.__namecall
+    mt.__namecall = newcclosure(function(self, ...)
+        if not systemEnabled then return oldNamecall(self, ...) end
+        local method = getnamecallmethod():lower()
+        local name = tostring(self):lower()
+        if method == "kick" or name:find("teleportservice") and method:find("teleport") then
+            showAlert("Chặn namecall nguy hiểm!")
+            return nil
+        end
+        return oldNamecall(self, ...)
+    end)
+    setreadonly(mt, true)
+end
+
+-- 🧬 Quét và phản công Remote nguy hiểm
+local suspiciousKeywords = {"kick", "ban", "teleport", "tp", "remove", "punish", "send", "transfer"}
+
+local function autoCounter(remote)
+    if systemEnabled then
+        showAlert("Phát hiện Remote nguy hiểm: " .. remote.Name)
+        remote:Destroy()
+    end
+end
+
+local function deepScan(container)
+    for _, obj in pairs(container:GetDescendants()) do
+        if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") or obj:IsA("BindableEvent") or obj:IsA("BindableFunction") then
+            local name = obj.Name:lower()
+            for _, keyword in pairs(suspiciousKeywords) do
+                if name:find(keyword) then
+                    autoCounter(obj)
+                    break
+                end
+            end
+        end
+    end
+end
+
+deepScan(ReplicatedStorage)
+deepScan(game.Workspace)
+deepScan(game.StarterGui)
+deepScan(player:WaitForChild("PlayerScripts"))
+deepScan(game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"))
+deepScan(game.Lighting)
+
+-- 🕵️‍♂️ Tự động tàng hình nếu bị xóa nhân vật
+player.CharacterRemoving:Connect(function()
+    if systemEnabled then
+        showAlert("Nhân vật bị xóa! Kích hoạt tàng hình.")
+        local char = player.Character
+        if char then
+            for _, part in pairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.Transparency = 1
+                    part.CanCollide = false
+                end
+            end
+        end
+    end
+end)
+
+-- 🔁 Khôi phục GUI nếu bị xóa
+alertGui:GetPropertyChangedSignal("Parent"):Connect(function()
+    if not alertGui.Parent then
+        alertGui.Parent = player:WaitForChild("PlayerGui")
+        showAlert("Khôi phục GUI cảnh báo!")
+    end
+end)
